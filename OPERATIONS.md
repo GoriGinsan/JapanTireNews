@@ -32,3 +32,25 @@ powershell.exe -ExecutionPolicy Bypass -File .\scripts\install_codex_review_task
 
 The Codex job pulls the latest `main`, reads up to 20 open GitHub issues, and writes its prompt to `logs/codex_daily_prompt.md`. In autofix mode, Codex is instructed to keep changes small, avoid committing secrets or runtime data, run a dry-run check, commit the fix, and leave the repository on a `codex/autofix-*` branch. After Codex exits successfully, the wrapper pushes that branch and creates a GitHub pull request with `gh pr create`.
 When a pull request is created successfully, the wrapper posts a Teams notification so the user can see that Codex executed an improvement.
+
+## GitHub issue watch task
+
+The Windows task `JapanTireNewsCodexIssueWatch` polls open GitHub issues and starts the local Codex CLI autofix flow when a new or updated issue is detected.
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\scripts\install_codex_issue_watch_task.ps1
+```
+
+By default, the task checks every 15 minutes. The watcher writes its processed issue state to `logs/codex_issue_watch_state.json`, which prevents the same unchanged issue from repeatedly launching Codex.
+
+The issue watch task requires:
+
+- GitHub CLI (`gh`) authenticated with `gh auth login`
+- Codex CLI installed and authenticated
+- A clean enough working tree for `scripts\daily_codex_review.ps1 -Autofix` to create and push a `codex/autofix-*` branch when it finds a fatal issue
+
+The watcher intentionally calls the existing daily autofix wrapper, so the same safeguards apply: Codex is instructed not to commit `.env`, `.venv`, `data/`, or `logs/`, and the wrapper creates the pull request after Codex exits successfully.
+
+## Windows output encoding
+
+The scheduled tasks set `PYTHONIOENCODING=utf-8` and configure PowerShell output as UTF-8. The Python runner also reconfigures stdout and stderr to UTF-8 with replacement for unsupported characters. This prevents Windows console encoding failures when collected article titles contain characters outside cp932, such as Korean publication names.

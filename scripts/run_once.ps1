@@ -2,6 +2,9 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
+$env:PYTHONIOENCODING = "utf-8"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 

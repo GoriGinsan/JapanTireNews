@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,8 @@ from .teams import build_message, post_to_teams
 
 
 def main() -> None:
+    _configure_windows_stdio()
+
     parser = argparse.ArgumentParser(description="Collect tire market news and notify Microsoft Teams.")
     parser.add_argument("--dry-run", action="store_true", help="Collect and print results without posting to Teams.")
     parser.add_argument("--force", action="store_true", help="Run outside the time, weekend, and holiday checks.")
@@ -124,6 +127,12 @@ def _title_key(title: str) -> str:
     title = re.sub(r"\s+-\s+.*$", "", title)
     title = re.sub(r"[\s　「」『』【】\[\]・、。！？!?\"']", "", title.lower())
     return title[:45]
+
+
+def _configure_windows_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _topic_key(title: str) -> str | None:
