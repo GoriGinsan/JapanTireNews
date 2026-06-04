@@ -58,8 +58,10 @@ try {
 
     $IssueTitle = "JapanTireNews scheduled run failed on $env:COMPUTERNAME"
     $HashInput = "$($_.Exception.Message)`n$($Output -join "`n")"
-    $HashBytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($HashInput))
-    $FailureHash = [Convert]::ToHexString($HashBytes)
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try { $HashBytes = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($HashInput)) }
+    finally { $sha256.Dispose() }
+    $FailureHash = [System.BitConverter]::ToString($HashBytes).Replace("-", "").ToLower()
     $LastFailureHashPath = Join-Path $LogsDir "last_failure_issue_hash.txt"
     $LastFailureHash = if (Test-Path $LastFailureHashPath) {
         Get-Content -LiteralPath $LastFailureHashPath -Raw
