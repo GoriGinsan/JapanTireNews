@@ -2,9 +2,12 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
-$env:PYTHONIOENCODING = "utf-8"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
+$Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+$env:PYTHONIOENCODING = "utf-8:replace"
+$env:PYTHONUTF8 = "1"
+[Console]::InputEncoding = $Utf8NoBom
+[Console]::OutputEncoding = $Utf8NoBom
+$OutputEncoding = $Utf8NoBom
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 
@@ -29,7 +32,7 @@ $Stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
 $RunLogPath = Join-Path $LogsDir ("run_{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
 
 try {
-    $Output = & ".\.venv\Scripts\python.exe" -m japan_tire_news 2>&1
+    $Output = & ".\.venv\Scripts\python.exe" -X utf8 -m japan_tire_news 2>&1
     $ExitCode = $LASTEXITCODE
     $Output | Tee-Object -FilePath $RunLogPath
 
