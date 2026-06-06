@@ -8,6 +8,53 @@ $env:PYTHONUTF8 = "1"
 [Console]::InputEncoding = $Utf8NoBom
 [Console]::OutputEncoding = $Utf8NoBom
 $OutputEncoding = $Utf8NoBom
+
+function ConvertTo-OutputLines {
+    param([string]$Text)
+
+    if ([string]::IsNullOrEmpty($Text)) {
+        return @()
+    }
+
+    $lines = $Text -split "\r?\n"
+    if ($lines.Count -gt 0 -and $lines[-1] -eq "") {
+        $lines = $lines[0..($lines.Count - 2)]
+    }
+    return @($lines)
+}
+
+function Invoke-Utf8PythonNewsRun {
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+    $startInfo.Arguments = "-X utf8 -m japan_tire_news"
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $startInfo.StandardErrorEncoding = $Utf8NoBom
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+
+    if (-not $process.Start()) {
+        throw "Failed to start japan_tire_news."
+    }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.WaitForExit()
+
+    $output = @()
+    $output += ConvertTo-OutputLines -Text $stdoutTask.Result
+    $output += ConvertTo-OutputLines -Text $stderrTask.Result
+
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($output)
+    }
+}
+
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 
@@ -32,9 +79,11 @@ $Stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
 $RunLogPath = Join-Path $LogsDir ("run_{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
 
 try {
-    $Output = & ".\.venv\Scripts\python.exe" -X utf8 -m japan_tire_news 2>&1
-    $ExitCode = $LASTEXITCODE
-    $Output | Tee-Object -FilePath $RunLogPath
+    $RunResult = Invoke-Utf8PythonNewsRun
+    $Output = @($RunResult.Output)
+    $ExitCode = $RunResult.ExitCode
+    [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
+    $Output | Write-Output
 
     if ($ExitCode -ne 0) {
         throw "japan_tire_news exited with code $ExitCode"
