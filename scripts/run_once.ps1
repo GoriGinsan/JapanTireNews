@@ -1,5 +1,7 @@
 $ErrorActionPreference = "Stop"
 
+& cmd.exe /d /c "chcp 65001 >nul"
+
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 $Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
