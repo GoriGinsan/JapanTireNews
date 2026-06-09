@@ -59,9 +59,12 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 Initialize-ToolPath
 
-$env:PYTHONIOENCODING = "utf-8"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
+$Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+$env:PYTHONIOENCODING = "utf-8:replace"
+$env:PYTHONUTF8 = "1"
+[Console]::InputEncoding = $Utf8NoBom
+[Console]::OutputEncoding = $Utf8NoBom
+$OutputEncoding = $Utf8NoBom
 
 $logsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
