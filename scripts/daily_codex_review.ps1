@@ -4,6 +4,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+$env:PYTHONIOENCODING = "utf-8:replace"
+$env:PYTHONUTF8 = "1"
+[Console]::InputEncoding = $Utf8NoBom
+[Console]::OutputEncoding = $Utf8NoBom
+$OutputEncoding = $Utf8NoBom
+$PSDefaultParameterValues["Out-File:Encoding"] = "utf8"
+$PSDefaultParameterValues["Set-Content:Encoding"] = "utf8"
+$PSDefaultParameterValues["Add-Content:Encoding"] = "utf8"
 
 function ConvertTo-OutputLines {
     param([string]$Text)
@@ -373,11 +381,6 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 Initialize-ToolPath
 Import-DotEnv
-$env:PYTHONIOENCODING = "utf-8:replace"
-$env:PYTHONUTF8 = "1"
-[Console]::InputEncoding = $Utf8NoBom
-[Console]::OutputEncoding = $Utf8NoBom
-$OutputEncoding = $Utf8NoBom
 
 $git = Resolve-GitCommand
 & $git pull --ff-only

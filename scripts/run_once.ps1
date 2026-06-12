@@ -10,6 +10,9 @@ $env:PYTHONUTF8 = "1"
 [Console]::InputEncoding = $Utf8NoBom
 [Console]::OutputEncoding = $Utf8NoBom
 $OutputEncoding = $Utf8NoBom
+$PSDefaultParameterValues["Out-File:Encoding"] = "utf8"
+$PSDefaultParameterValues["Set-Content:Encoding"] = "utf8"
+$PSDefaultParameterValues["Add-Content:Encoding"] = "utf8"
 
 function ConvertTo-OutputLines {
     param([string]$Text)
