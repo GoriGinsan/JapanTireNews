@@ -9,12 +9,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
-$env:PYTHONIOENCODING = "utf-8:replace"
-$env:PYTHONUTF8 = "1"
-[Console]::InputEncoding = $Utf8NoBom
-[Console]::OutputEncoding = $Utf8NoBom
-$OutputEncoding = $Utf8NoBom
+. (Join-Path $PSScriptRoot "utf8.ps1")
+$Utf8NoBom = Set-Utf8ProcessEncoding
 
 function Initialize-ToolPath {
     $paths = @(

@@ -1,18 +1,9 @@
 $ErrorActionPreference = "Stop"
 
-& cmd.exe /d /c "chcp 65001 >nul"
-
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
-$Utf8NoBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
-$env:PYTHONIOENCODING = "utf-8:replace"
-$env:PYTHONUTF8 = "1"
-[Console]::InputEncoding = $Utf8NoBom
-[Console]::OutputEncoding = $Utf8NoBom
-$OutputEncoding = $Utf8NoBom
-$PSDefaultParameterValues["Out-File:Encoding"] = "utf8"
-$PSDefaultParameterValues["Set-Content:Encoding"] = "utf8"
-$PSDefaultParameterValues["Add-Content:Encoding"] = "utf8"
+. (Join-Path $PSScriptRoot "utf8.ps1")
+$Utf8NoBom = Set-Utf8ProcessEncoding
 
 function ConvertTo-OutputLines {
     param([string]$Text)
@@ -38,6 +29,8 @@ function Invoke-Utf8PythonNewsRun {
     $startInfo.RedirectStandardError = $true
     $startInfo.StandardOutputEncoding = $Utf8NoBom
     $startInfo.StandardErrorEncoding = $Utf8NoBom
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8:replace"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
 
     $process = New-Object System.Diagnostics.Process
     $process.StartInfo = $startInfo
