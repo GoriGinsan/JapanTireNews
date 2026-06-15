@@ -81,7 +81,8 @@ try {
     $Output = @($RunResult.Output)
     $ExitCode = $RunResult.ExitCode
     [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
-    $Output | Write-Output
+    Write-Output ("Wrote UTF-8 run log: {0}" -f $RunLogPath)
+    Write-Output ("Captured output lines: {0}" -f $Output.Count)
 
     if ($ExitCode -ne 0) {
         throw "japan_tire_news exited with code $ExitCode"
