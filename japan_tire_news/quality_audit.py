@@ -9,12 +9,13 @@ from .classify import classify_item
 from .collect import Collector
 from .config import load_config, load_sources
 from .quality import QualityFinding, find_low_quality_scored
-from .runner import _configure_windows_stdio, _is_too_old, _select_unique, _title_key
+from .runner import _is_too_old, _select_unique, _title_key
+from .stdio import configure_utf8_stdio
 from .storage import Storage
 
 
 def main() -> None:
-    _configure_windows_stdio()
+    configure_utf8_stdio()
 
     parser = argparse.ArgumentParser(description="Audit selected news quality before posting.")
     parser.add_argument("--force", action="store_true", help="Reserved for parity with the main runner.")

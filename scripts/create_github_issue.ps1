@@ -9,6 +9,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "utf8.ps1")
+$Utf8NoBom = Set-Utf8ProcessEncoding
 
 function Initialize-ToolPath {
     $paths = @(
@@ -32,7 +34,7 @@ function Import-DotEnv {
         return
     }
 
-    foreach ($line in Get-Content -LiteralPath $envPath) {
+    foreach ($line in Get-Content -LiteralPath $envPath -Encoding UTF8) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith("#")) {
             continue
         }
@@ -166,7 +168,7 @@ function Save-PendingIssue {
     New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
     $path = Join-Path $logsDir "pending_github_issue_$stamp.md"
-    @(
+    $content = @(
         "# $Title",
         "",
         "Labels: $($Labels -join ', ')",
@@ -174,7 +176,8 @@ function Save-PendingIssue {
         "Issue creation failed: $Reason",
         "",
         $Body
-    ) -join "`r`n" | Set-Content -LiteralPath $path -Encoding UTF8
+    ) -join "`r`n"
+    [System.IO.File]::WriteAllText($path, $content, $Utf8NoBom)
     Write-Warning "Saved pending GitHub issue to $path"
 }
 
@@ -195,9 +198,15 @@ if ($gh) {
         $labelArgs += @("--label", $label)
     }
 
-    & $gh issue create --repo $repoName --title $Title --body $Body @labelArgs
-    if ($LASTEXITCODE -eq 0) {
-        exit 0
+    $bodyFile = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllText($bodyFile, $Body, $Utf8NoBom)
+        & $gh issue create --repo $repoName --title $Title --body-file $bodyFile @labelArgs
+        if ($LASTEXITCODE -eq 0) {
+            exit 0
+        }
+    } finally {
+        Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue
     }
 
     if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
