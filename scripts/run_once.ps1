@@ -121,7 +121,13 @@ try {
     }
 
     if ($LastFailureHash.Trim() -ne $FailureHash) {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" -Title $IssueTitle -Body $FailureText -Labels @("bug", "automation", "fatal")
+        $FailureBodyFile = [System.IO.Path]::GetTempFileName()
+        try {
+            [System.IO.File]::WriteAllText($FailureBodyFile, $FailureText, $Utf8NoBom)
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" -Title $IssueTitle -BodyFile $FailureBodyFile -Labels @("bug", "automation", "fatal")
+        } finally {
+            Remove-Item -LiteralPath $FailureBodyFile -Force -ErrorAction SilentlyContinue
+        }
         $FailureHash | Set-Content -LiteralPath $LastFailureHashPath -Encoding ASCII
     } else {
         Write-Warning "Skipping GitHub issue creation because this failure was already reported."

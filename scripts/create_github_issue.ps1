@@ -2,8 +2,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Title,
 
-    [Parameter(Mandatory = $true)]
     [string]$Body,
+
+    [string]$BodyFile,
 
     [string[]]$Labels = @("bug", "automation")
 )
@@ -11,6 +12,12 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "utf8.ps1")
 $Utf8NoBom = Set-Utf8ProcessEncoding
+
+if (-not [string]::IsNullOrWhiteSpace($BodyFile)) {
+    $Body = [System.IO.File]::ReadAllText($BodyFile, $Utf8NoBom)
+} elseif ([string]::IsNullOrWhiteSpace($Body)) {
+    throw "Either -Body or -BodyFile is required."
+}
 
 function Initialize-ToolPath {
     $paths = @(
