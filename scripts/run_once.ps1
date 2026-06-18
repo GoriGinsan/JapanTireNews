@@ -19,10 +19,18 @@ function ConvertTo-OutputLines {
     return @($lines)
 }
 
-function Invoke-Utf8PythonNewsRun {
+function Invoke-Utf8Process {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FileName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Arguments
+    )
+
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
-    $startInfo.Arguments = "-X utf8 -m japan_tire_news"
+    $startInfo.FileName = $FileName
+    $startInfo.Arguments = $Arguments
     $startInfo.WorkingDirectory = $ProjectRoot
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
@@ -36,7 +44,7 @@ function Invoke-Utf8PythonNewsRun {
     $process.StartInfo = $startInfo
 
     if (-not $process.Start()) {
-        throw "Failed to start japan_tire_news."
+        throw "Failed to start $FileName."
     }
 
     $stdoutTask = $process.StandardOutput.ReadToEndAsync()
@@ -53,32 +61,48 @@ function Invoke-Utf8PythonNewsRun {
     }
 }
 
+function Invoke-Utf8PythonNewsRun {
+    Invoke-Utf8Process `
+        -FileName (Join-Path $ProjectRoot ".venv\Scripts\python.exe") `
+        -Arguments "-X utf8 -m japan_tire_news"
+}
+
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 
-if (-not (Test-Path ".venv")) {
-    python -m venv .venv
-}
-
 $StampPath = Join-Path $ProjectRoot ".venv\requirements.stamp"
 $RequirementsPath = Join-Path $ProjectRoot "requirements.txt"
-$NeedsInstall = -not (Test-Path $StampPath)
-
-if (-not $NeedsInstall) {
-    $NeedsInstall = (Get-Item $RequirementsPath).LastWriteTimeUtc -gt (Get-Item $StampPath).LastWriteTimeUtc
-}
-
-if ($NeedsInstall) {
-    & ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
-    New-Item -ItemType File -Path $StampPath -Force | Out-Null
-}
-
 $Stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
 $RunLogPath = Join-Path $LogsDir ("run_{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
+$Output = @()
 
 try {
+    if (-not (Test-Path ".venv")) {
+        $VenvResult = Invoke-Utf8Process -FileName "python" -Arguments "-X utf8 -m venv .venv"
+        $Output += @($VenvResult.Output)
+        if ($VenvResult.ExitCode -ne 0) {
+            throw "python venv creation exited with code $($VenvResult.ExitCode)"
+        }
+    }
+
+    $NeedsInstall = -not (Test-Path $StampPath)
+    if (-not $NeedsInstall) {
+        $NeedsInstall = (Get-Item $RequirementsPath).LastWriteTimeUtc -gt (Get-Item $StampPath).LastWriteTimeUtc
+    }
+
+    if ($NeedsInstall) {
+        $PipResult = Invoke-Utf8Process `
+            -FileName (Join-Path $ProjectRoot ".venv\Scripts\python.exe") `
+            -Arguments "-X utf8 -m pip install -r requirements.txt"
+        $Output += @($PipResult.Output)
+        if ($PipResult.ExitCode -ne 0) {
+            throw "pip install exited with code $($PipResult.ExitCode)"
+        }
+        New-Item -ItemType File -Path $StampPath -Force | Out-Null
+    }
+
     $RunResult = Invoke-Utf8PythonNewsRun
-    $Output = @($RunResult.Output)
+    $Output += @($RunResult.Output)
     $ExitCode = $RunResult.ExitCode
     [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
     Write-Output ("Wrote UTF-8 run log: {0}" -f $RunLogPath)
@@ -88,6 +112,8 @@ try {
         throw "japan_tire_news exited with code $ExitCode"
     }
 } catch {
+    [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
+
     $FailureText = @(
         "JapanTireNews scheduled run failed.",
         "",
