@@ -235,6 +235,7 @@ $payload = @{
     body = $Body
     labels = $Labels
 } | ConvertTo-Json -Depth 5
+$payloadBytes = $Utf8NoBom.GetBytes($payload)
 
 try {
     $response = Invoke-RestMethod `
@@ -245,8 +246,8 @@ try {
             Accept = "application/vnd.github+json"
             "X-GitHub-Api-Version" = "2022-11-28"
         } `
-        -Body $payload `
-        -ContentType "application/json"
+        -Body $payloadBytes `
+        -ContentType "application/json; charset=utf-8"
     Write-Host $response.html_url
 } catch {
     Save-PendingIssue -Reason $_.Exception.Message
