@@ -5,7 +5,8 @@ Set-Location $ProjectRoot
 . (Join-Path $PSScriptRoot "utf8.ps1")
 $Utf8NoBom = Set-Utf8ProcessEncoding
 
-$Expected = "崎懋 한국타이어 ニュース 🛞"
+$ExpectedBytes = [Convert]::FromBase64String("5bSO5oeLIO2VnOq1re2DgOydtOyWtCDjg4vjg6Xjg7zjgrkg8J+bng==")
+$Expected = $Utf8NoBom.GetString($ExpectedBytes)
 
 $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
