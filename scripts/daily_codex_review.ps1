@@ -3,6 +3,75 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "utf8.ps1")
+$Utf8NoBom = Set-Utf8ProcessEncoding
+
+function ConvertTo-OutputLines {
+    param([string]$Text)
+
+    if ([string]::IsNullOrEmpty($Text)) {
+        return @()
+    }
+
+    $lines = $Text -split "\r?\n"
+    if ($lines.Count -gt 0 -and $lines[-1] -eq "") {
+        $lines = $lines[0..($lines.Count - 2)]
+    }
+    return @($lines)
+}
+
+function Join-ProcessArguments {
+    param([string[]]$Arguments)
+
+    @($Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') {
+            '"' + ($_.Replace('"', '\"')) + '"'
+        } else {
+            $_
+        }
+    }) -join " "
+}
+
+function Invoke-Utf8PythonModule {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Module,
+
+        [string[]]$Arguments = @()
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+    $startInfo.Arguments = Join-ProcessArguments -Arguments (@("-X", "utf8", "-m", $Module) + $Arguments)
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $startInfo.StandardErrorEncoding = $Utf8NoBom
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8:replace"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+
+    if (-not $process.Start()) {
+        throw "Failed to start Python module: $Module"
+    }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.WaitForExit()
+
+    $output = @()
+    $output += ConvertTo-OutputLines -Text $stdoutTask.Result
+    $output += ConvertTo-OutputLines -Text $stderrTask.Result
+
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($output)
+    }
+}
 
 function Initialize-ToolPath {
     $paths = @(
@@ -146,8 +215,11 @@ function Invoke-NewsQualityAudit {
     )
 
     $reportPath = Join-Path $LogsDir ("news_quality_audit_{0}.md" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
-    $output = & ".\.venv\Scripts\python.exe" -m japan_tire_news.quality_audit --force --limit 10 --output $reportPath 2>&1
-    $exitCode = $LASTEXITCODE
+    $auditResult = Invoke-Utf8PythonModule `
+        -Module "japan_tire_news.quality_audit" `
+        -Arguments @("--force", "--limit", "10", "--output", $reportPath)
+    $output = @($auditResult.Output)
+    $exitCode = $auditResult.ExitCode
     $output | Set-Content -LiteralPath (Join-Path $LogsDir "last_news_quality_audit.log") -Encoding UTF8
 
     if ($exitCode -eq 0) {
@@ -304,9 +376,6 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 Initialize-ToolPath
 Import-DotEnv
-$env:PYTHONIOENCODING = "utf-8"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
 
 $git = Resolve-GitCommand
 & $git pull --ff-only
