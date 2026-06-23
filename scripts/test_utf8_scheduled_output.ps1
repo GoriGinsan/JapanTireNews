@@ -5,12 +5,14 @@ Set-Location $ProjectRoot
 . (Join-Path $PSScriptRoot "utf8.ps1")
 $Utf8NoBom = Set-Utf8ProcessEncoding
 
-$ExpectedBytes = [Convert]::FromBase64String("5bSO5oeLIO2VnOq1re2DgOydtOyWtCDjg4vjg6Xjg7zjgrkg8J+bng==")
+$ExpectedBytes = [Convert]::FromBase64String("dG9waWM6dG95by1tNjM1")
 $Expected = $Utf8NoBom.GetString($ExpectedBytes)
+$TitleBytes = [Convert]::FromBase64String("44OI44O844Oo44O8IOWwj+Wei+ODiOODqeODg+OCryDjgqrjg7zjg6vjgqbjgqfjgrbjg7wgTTYzNe+8iOeZuuihqO+8iQ==")
+$Title = $Utf8NoBom.GetString($TitleBytes)
 
 $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
-$startInfo.Arguments = "-X utf8 -c `"print('$Expected')`""
+$startInfo.Arguments = "-X utf8 -c `"from japan_tire_news.runner import _title_key; print(_title_key('$Title'))`""
 $startInfo.WorkingDirectory = $ProjectRoot
 $startInfo.UseShellExecute = $false
 $startInfo.RedirectStandardOutput = $true
