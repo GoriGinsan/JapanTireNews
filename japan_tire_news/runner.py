@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -12,12 +11,13 @@ from .classify import classify_item
 from .collect import Collector
 from .config import load_config, load_sources
 from .models import ScoredNews
+from .stdio import configure_utf8_stdio
 from .storage import Storage
 from .teams import build_message, post_to_teams
 
 
 def main() -> None:
-    _configure_windows_stdio()
+    configure_utf8_stdio()
 
     parser = argparse.ArgumentParser(description="Collect tire market news and notify Microsoft Teams.")
     parser.add_argument("--dry-run", action="store_true", help="Collect and print results without posting to Teams.")
@@ -130,9 +130,7 @@ def _title_key(title: str) -> str:
 
 
 def _configure_windows_stdio() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    configure_utf8_stdio()
 
 
 def _topic_key(title: str) -> str | None:
