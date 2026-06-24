@@ -5,10 +5,22 @@ Set-Location $ProjectRoot
 . (Join-Path $PSScriptRoot "utf8.ps1")
 $Utf8NoBom = Set-Utf8ProcessEncoding
 
-$ExpectedBytes = [Convert]::FromBase64String("dG9waWM6dG95by1tNjM1")
+$ExpectedBytes = [Convert]::FromBase64String("cHJvZHVjdDptNjM1")
 $Expected = $Utf8NoBom.GetString($ExpectedBytes)
-$TitleBytes = [Convert]::FromBase64String("44OI44O844Oo44O8IOWwj+Wei+ODiOODqeODg+OCryDjgqrjg7zjg6vjgqbjgqfjgrbjg7wgTTYzNe+8iOeZuuihqO+8iQ==")
+$TitleBytes = [Convert]::FromBase64String("7ZWc6rWt7YOA7J2065SUUiBNNjM1IOKAkyDnmbrooajvvIk=")
 $Title = $Utf8NoBom.GetString($TitleBytes)
+$Cp932Strict = [System.Text.Encoding]::GetEncoding(
+    932,
+    [System.Text.EncoderExceptionFallback]::new(),
+    [System.Text.DecoderExceptionFallback]::new()
+)
+
+try {
+    $null = $Cp932Strict.GetBytes($Title)
+    throw "Regression title must contain text that cannot be encoded as cp932."
+} catch [System.Text.EncoderFallbackException] {
+    # Expected: this is the Windows scheduled-output failure mode under cp932.
+}
 
 $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
