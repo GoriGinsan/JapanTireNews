@@ -67,6 +67,18 @@ function Invoke-Utf8PythonNewsRun {
         -Arguments "-X utf8 -m japan_tire_news"
 }
 
+function Join-ProcessArguments {
+    param([string[]]$Arguments)
+
+    @($Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') {
+            '"' + ($_.Replace('"', '\"')) + '"'
+        } else {
+            $_
+        }
+    }) -join " "
+}
+
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 
@@ -150,7 +162,29 @@ try {
         $FailureBodyFile = [System.IO.Path]::GetTempFileName()
         try {
             [System.IO.File]::WriteAllText($FailureBodyFile, $FailureText, $Utf8NoBom)
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" -Title $IssueTitle -BodyFile $FailureBodyFile -Labels @("bug", "automation", "fatal")
+            $IssueResult = Invoke-Utf8Process `
+                -FileName "powershell.exe" `
+                -Arguments (Join-ProcessArguments -Arguments @(
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    ".\scripts\create_github_issue.ps1",
+                    "-Title",
+                    $IssueTitle,
+                    "-BodyFile",
+                    $FailureBodyFile,
+                    "-Labels",
+                    "bug",
+                    "automation",
+                    "fatal"
+                ))
+            $Output += @($IssueResult.Output)
+            if ($IssueResult.ExitCode -ne 0) {
+                [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
+                throw "GitHub issue creation exited with code $($IssueResult.ExitCode)"
+            }
         } finally {
             Remove-Item -LiteralPath $FailureBodyFile -Force -ErrorAction SilentlyContinue
         }
