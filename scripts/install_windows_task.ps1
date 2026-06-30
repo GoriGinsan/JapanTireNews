@@ -6,7 +6,9 @@ $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $ScriptPath = Join-Path $ProjectRoot "scripts\run_once.ps1"
-$Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`""
+$Action = New-ScheduledTaskAction `
+    -Execute "powershell.exe" `
+    -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$ScriptPath`""
 $Trigger = 9..18 | ForEach-Object {
     New-ScheduledTaskTrigger -Daily -At ("{0:00}:00" -f $_)
 }
