@@ -19,6 +19,14 @@ if (-not [string]::IsNullOrWhiteSpace($BodyFile)) {
     throw "Either -Body or -BodyFile is required."
 }
 
+$Labels = @($Labels | ForEach-Object {
+    $_ -split ","
+} | Where-Object {
+    -not [string]::IsNullOrWhiteSpace($_)
+} | ForEach-Object {
+    $_.Trim()
+})
+
 function Initialize-ToolPath {
     $paths = @(
         "C:\Program Files\Git\cmd",

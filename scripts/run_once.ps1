@@ -1,9 +1,25 @@
+param(
+    [string[]]$PythonArguments = @()
+)
+
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 . (Join-Path $PSScriptRoot "utf8.ps1")
 $Utf8NoBom = Set-Utf8ProcessEncoding
+
+function ConvertFrom-CommaSeparatedArguments {
+    param([string[]]$Arguments)
+
+    @($Arguments | ForEach-Object {
+        $_ -split ","
+    } | Where-Object {
+        -not [string]::IsNullOrWhiteSpace($_)
+    })
+}
+
+$PythonArguments = ConvertFrom-CommaSeparatedArguments -Arguments $PythonArguments
 
 function ConvertTo-OutputLines {
     param([string]$Text)
@@ -62,9 +78,13 @@ function Invoke-Utf8Process {
 }
 
 function Invoke-Utf8PythonNewsRun {
+    param(
+        [string[]]$Arguments = @()
+    )
+
     Invoke-Utf8Process `
         -FileName (Join-Path $ProjectRoot ".venv\Scripts\python.exe") `
-        -Arguments "-X utf8 -m japan_tire_news"
+        -Arguments (Join-ProcessArguments -Arguments (@("-X", "utf8", "-m", "japan_tire_news") + $Arguments))
 }
 
 function Join-ProcessArguments {
@@ -113,7 +133,7 @@ try {
         New-Item -ItemType File -Path $StampPath -Force | Out-Null
     }
 
-    $RunResult = Invoke-Utf8PythonNewsRun
+    $RunResult = Invoke-Utf8PythonNewsRun -Arguments $PythonArguments
     $Output += @($RunResult.Output)
     $ExitCode = $RunResult.ExitCode
     [System.IO.File]::WriteAllLines($RunLogPath, [string[]]$Output, $Utf8NoBom)
@@ -176,9 +196,7 @@ try {
                     "-BodyFile",
                     $FailureBodyFile,
                     "-Labels",
-                    "bug",
-                    "automation",
-                    "fatal"
+                    "bug,automation,fatal"
                 ))
             $Output += @($IssueResult.Output)
             if ($IssueResult.ExitCode -ne 0) {
