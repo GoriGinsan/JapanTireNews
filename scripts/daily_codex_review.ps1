@@ -95,7 +95,7 @@ function Import-DotEnv {
         return
     }
 
-    foreach ($line in Get-Content -LiteralPath $envPath) {
+    foreach ($line in Get-Content -LiteralPath $envPath -Encoding UTF8) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith("#")) {
             continue
         }
@@ -257,10 +257,19 @@ function Invoke-NewsQualityAudit {
         ) -join "`r`n"
 
         if ($lastQualityHash.Trim() -ne $qualityHash) {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" `
-                -Title "JapanTireNews news-quality audit detected non-news pages" `
-                -Body $body `
-                -Labels @("bug", "automation", "news-quality")
+            $bodyFile = [System.IO.Path]::GetTempFileName()
+            try {
+                [System.IO.File]::WriteAllText($bodyFile, $body, $Utf8NoBom)
+                & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" `
+                    -Title "JapanTireNews news-quality audit detected non-news pages" `
+                    -BodyFile $bodyFile `
+                    -Labels @("bug", "automation", "news-quality")
+                if ($LASTEXITCODE -ne 0) {
+                    throw "GitHub issue creation exited with code $LASTEXITCODE"
+                }
+            } finally {
+                Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue
+            }
             $qualityHash | Set-Content -LiteralPath $lastQualityHashPath -Encoding ASCII
         } else {
             Write-Warning "Skipping GitHub issue creation because this news-quality finding was already reported."
