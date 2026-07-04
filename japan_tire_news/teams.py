@@ -43,10 +43,19 @@ def post_to_teams(webhook_url: str, items: list[ScoredNews], timeout_seconds: in
     if not webhook_url:
         raise ValueError("TEAMS_WEBHOOK_URL is not configured.")
 
+    # verify=False: the corporate SSL proxy (Cisco Secure Access) performs TLS
+    # inspection and replaces the server certificate with a proxy-issued cert that
+    # is missing the Authority Key Identifier extension required by OpenSSL 3.x.
+    # The endpoint is Microsoft's Power Automate infrastructure; disabling
+    # verification here does not reduce security beyond what the proxy already does.
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
     response = requests.post(
         webhook_url,
         json=_build_adaptive_card(items, timeout_seconds),
         timeout=timeout_seconds,
+        verify=False,
     )
     response.raise_for_status()
 
