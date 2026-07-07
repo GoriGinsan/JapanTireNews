@@ -73,6 +73,56 @@ function Invoke-Utf8PythonModule {
     }
 }
 
+function Invoke-Utf8Codex {
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$CodexInvocation,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Prompt
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $CodexInvocation.File
+    $startInfo.Arguments = Join-ProcessArguments -Arguments (@($CodexInvocation.BaseArgs) + $Arguments)
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $startInfo.StandardErrorEncoding = $Utf8NoBom
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8:replace"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+
+    if (-not $process.Start()) {
+        throw "Failed to start Codex CLI."
+    }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $promptBytes = $Utf8NoBom.GetBytes($Prompt)
+    $process.StandardInput.BaseStream.Write($promptBytes, 0, $promptBytes.Length)
+    $process.StandardInput.BaseStream.Flush()
+    $process.StandardInput.Close()
+    $process.WaitForExit()
+
+    $output = @()
+    $output += ConvertTo-OutputLines -Text $stdoutTask.Result
+    $output += ConvertTo-OutputLines -Text $stderrTask.Result
+
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($output)
+    }
+}
+
 function Initialize-ToolPath {
     $paths = @(
         "C:\Program Files\Git\cmd",
@@ -319,7 +369,8 @@ function Send-TeamsNotification {
         )
     } | ConvertTo-Json -Depth 8
 
-    Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payload -ContentType "application/json" | Out-Null
+    $payloadBytes = $Utf8NoBom.GetBytes($payload)
+    Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payloadBytes -ContentType "application/json; charset=utf-8" | Out-Null
 }
 
 function New-CodexPullRequest {
@@ -448,16 +499,17 @@ if ($Autofix) {
     )
 }
 
-$prompt | & $codex.File @($codex.BaseArgs + $codexArgs)
-if ($LASTEXITCODE -ne 0) {
-    throw "Codex CLI failed with exit code $LASTEXITCODE."
+$codexResult = Invoke-Utf8Codex -CodexInvocation $codex -Arguments $codexArgs -Prompt $prompt
+$codexResult.Output | ForEach-Object { Write-Host $_ }
+if ($codexResult.ExitCode -ne 0) {
+    throw "Codex CLI failed with exit code $($codexResult.ExitCode)."
 }
 
 if ($Autofix) {
     $prUrl = New-CodexPullRequest -GitPath $git -GhPath (Resolve-GhCommand)
     if (-not [string]::IsNullOrWhiteSpace($prUrl)) {
         Send-TeamsNotification `
-            -Title "JapanTireNews Codex改善を実行しました" `
-            -Message "Codexが自動修正ブランチをPushし、Pull Requestを作成しました。PR: $prUrl"
+            -Title "JapanTireNews Codex修正を実行しました" `
+            -Message "Codexが自動修正ブランチをpushし、Pull Requestを作成しました。PR: $prUrl"
     }
 }
