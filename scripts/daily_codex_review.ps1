@@ -3,6 +3,125 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "utf8.ps1")
+$Utf8NoBom = Set-Utf8ProcessEncoding
+
+function ConvertTo-OutputLines {
+    param([string]$Text)
+
+    if ([string]::IsNullOrEmpty($Text)) {
+        return @()
+    }
+
+    $lines = $Text -split "\r?\n"
+    if ($lines.Count -gt 0 -and $lines[-1] -eq "") {
+        $lines = $lines[0..($lines.Count - 2)]
+    }
+    return @($lines)
+}
+
+function Join-ProcessArguments {
+    param([string[]]$Arguments)
+
+    @($Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') {
+            '"' + ($_.Replace('"', '\"')) + '"'
+        } else {
+            $_
+        }
+    }) -join " "
+}
+
+function Invoke-Utf8PythonModule {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Module,
+
+        [string[]]$Arguments = @()
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
+    $startInfo.Arguments = Join-ProcessArguments -Arguments (@("-X", "utf8", "-m", $Module) + $Arguments)
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $startInfo.StandardErrorEncoding = $Utf8NoBom
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8:replace"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+
+    if (-not $process.Start()) {
+        throw "Failed to start Python module: $Module"
+    }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.WaitForExit()
+
+    $output = @()
+    $output += ConvertTo-OutputLines -Text $stdoutTask.Result
+    $output += ConvertTo-OutputLines -Text $stderrTask.Result
+
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($output)
+    }
+}
+
+function Invoke-Utf8Codex {
+    param(
+        [Parameter(Mandatory = $true)]
+        [hashtable]$CodexInvocation,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Prompt
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $CodexInvocation.File
+    $startInfo.Arguments = Join-ProcessArguments -Arguments (@($CodexInvocation.BaseArgs) + $Arguments)
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = $Utf8NoBom
+    $startInfo.StandardErrorEncoding = $Utf8NoBom
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8:replace"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $startInfo
+
+    if (-not $process.Start()) {
+        throw "Failed to start Codex CLI."
+    }
+
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $promptBytes = $Utf8NoBom.GetBytes($Prompt)
+    $process.StandardInput.BaseStream.Write($promptBytes, 0, $promptBytes.Length)
+    $process.StandardInput.BaseStream.Flush()
+    $process.StandardInput.Close()
+    $process.WaitForExit()
+
+    $output = @()
+    $output += ConvertTo-OutputLines -Text $stdoutTask.Result
+    $output += ConvertTo-OutputLines -Text $stderrTask.Result
+
+    [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($output)
+    }
+}
 
 function Initialize-ToolPath {
     $paths = @(
@@ -26,7 +145,7 @@ function Import-DotEnv {
         return
     }
 
-    foreach ($line in Get-Content -LiteralPath $envPath) {
+    foreach ($line in Get-Content -LiteralPath $envPath -Encoding UTF8) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith("#")) {
             continue
         }
@@ -146,8 +265,11 @@ function Invoke-NewsQualityAudit {
     )
 
     $reportPath = Join-Path $LogsDir ("news_quality_audit_{0}.md" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
-    $output = & ".\.venv\Scripts\python.exe" -m japan_tire_news.quality_audit --force --limit 10 --output $reportPath 2>&1
-    $exitCode = $LASTEXITCODE
+    $auditResult = Invoke-Utf8PythonModule `
+        -Module "japan_tire_news.quality_audit" `
+        -Arguments @("--force", "--limit", "10", "--output", $reportPath)
+    $output = @($auditResult.Output)
+    $exitCode = $auditResult.ExitCode
     $output | Set-Content -LiteralPath (Join-Path $LogsDir "last_news_quality_audit.log") -Encoding UTF8
 
     if ($exitCode -eq 0) {
@@ -185,10 +307,19 @@ function Invoke-NewsQualityAudit {
         ) -join "`r`n"
 
         if ($lastQualityHash.Trim() -ne $qualityHash) {
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" `
-                -Title "JapanTireNews news-quality audit detected non-news pages" `
-                -Body $body `
-                -Labels @("bug", "automation", "news-quality")
+            $bodyFile = [System.IO.Path]::GetTempFileName()
+            try {
+                [System.IO.File]::WriteAllText($bodyFile, $body, $Utf8NoBom)
+                & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ".\scripts\create_github_issue.ps1" `
+                    -Title "JapanTireNews news-quality audit detected non-news pages" `
+                    -BodyFile $bodyFile `
+                    -Labels @("bug", "automation", "news-quality")
+                if ($LASTEXITCODE -ne 0) {
+                    throw "GitHub issue creation exited with code $LASTEXITCODE"
+                }
+            } finally {
+                Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue
+            }
             $qualityHash | Set-Content -LiteralPath $lastQualityHashPath -Encoding ASCII
         } else {
             Write-Warning "Skipping GitHub issue creation because this news-quality finding was already reported."
@@ -238,7 +369,8 @@ function Send-TeamsNotification {
         )
     } | ConvertTo-Json -Depth 8
 
-    Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payload -ContentType "application/json" | Out-Null
+    $payloadBytes = $Utf8NoBom.GetBytes($payload)
+    Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payloadBytes -ContentType "application/json; charset=utf-8" | Out-Null
 }
 
 function New-CodexPullRequest {
@@ -304,9 +436,6 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 Initialize-ToolPath
 Import-DotEnv
-$env:PYTHONIOENCODING = "utf-8"
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
 
 $git = Resolve-GitCommand
 & $git pull --ff-only
@@ -370,16 +499,17 @@ if ($Autofix) {
     )
 }
 
-$prompt | & $codex.File @($codex.BaseArgs + $codexArgs)
-if ($LASTEXITCODE -ne 0) {
-    throw "Codex CLI failed with exit code $LASTEXITCODE."
+$codexResult = Invoke-Utf8Codex -CodexInvocation $codex -Arguments $codexArgs -Prompt $prompt
+$codexResult.Output | ForEach-Object { Write-Host $_ }
+if ($codexResult.ExitCode -ne 0) {
+    throw "Codex CLI failed with exit code $($codexResult.ExitCode)."
 }
 
 if ($Autofix) {
     $prUrl = New-CodexPullRequest -GitPath $git -GhPath (Resolve-GhCommand)
     if (-not [string]::IsNullOrWhiteSpace($prUrl)) {
         Send-TeamsNotification `
-            -Title "JapanTireNews Codex改善を実行しました" `
-            -Message "Codexが自動修正ブランチをPushし、Pull Requestを作成しました。PR: $prUrl"
+            -Title "JapanTireNews Codex修正を実行しました" `
+            -Message "Codexが自動修正ブランチをpushし、Pull Requestを作成しました。PR: $prUrl"
     }
 }
