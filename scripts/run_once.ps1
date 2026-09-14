@@ -8,6 +8,69 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $LogsDir = Join-Path $ProjectRoot "logs"
 New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 
+function ConvertTo-ProcessArgument {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Argument
+    )
+
+    if ($Argument -notmatch '[\s"]') {
+        return $Argument
+    }
+
+    return '"' + ($Argument -replace '"', '\"') + '"'
+}
+
+function Invoke-PythonNewsJob {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$PythonPath,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments
+    )
+
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $PythonPath
+    $startInfo.Arguments = ($Arguments | ForEach-Object { ConvertTo-ProcessArgument $_ }) -join " "
+    $startInfo.WorkingDirectory = $ProjectRoot
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $startInfo.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $startInfo.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"
+    $startInfo.EnvironmentVariables["PYTHONUTF8"] = "1"
+
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    [void]$process.Start()
+
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+
+    $lines = @()
+    if (-not [string]::IsNullOrEmpty($stdout)) {
+        $lines += $stdout -split "\r?\n"
+    }
+    if (-not [string]::IsNullOrEmpty($stderr)) {
+        $lines += $stderr -split "\r?\n"
+    }
+    while ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq "") {
+        if ($lines.Count -eq 1) {
+            $lines = @()
+        } else {
+            $lines = @($lines[0..($lines.Count - 2)])
+        }
+    }
+
+    return [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = @($lines)
+    }
+}
+
 if (-not (Test-Path ".venv")) {
     python -m venv .venv
 }
@@ -27,11 +90,14 @@ if ($NeedsInstall) {
 
 $Stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss zzz"
 $RunLogPath = Join-Path $LogsDir ("run_{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
+$Output = @()
 
 try {
-    $Output = & ".\.venv\Scripts\python.exe" -m japan_tire_news 2>&1
-    $ExitCode = $LASTEXITCODE
-    $Output | Tee-Object -FilePath $RunLogPath
+    $Result = Invoke-PythonNewsJob -PythonPath ".\.venv\Scripts\python.exe" -Arguments @("-m", "japan_tire_news")
+    $Output = $Result.Output
+    $ExitCode = $Result.ExitCode
+    $Output | Set-Content -LiteralPath $RunLogPath -Encoding UTF8
+    $Output | Write-Output
 
     if ($ExitCode -ne 0) {
         throw "japan_tire_news exited with code $ExitCode"

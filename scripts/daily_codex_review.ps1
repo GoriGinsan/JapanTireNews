@@ -238,7 +238,11 @@ function Send-TeamsNotification {
         )
     } | ConvertTo-Json -Depth 8
 
-    Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payload -ContentType "application/json" | Out-Null
+    try {
+        Invoke-RestMethod -Method Post -Uri $env:TEAMS_WEBHOOK_URL -Body $payload -ContentType "application/json" | Out-Null
+    } catch {
+        Write-Warning "Teams notification failed: $($_.Exception.Message)"
+    }
 }
 
 function New-CodexPullRequest {
